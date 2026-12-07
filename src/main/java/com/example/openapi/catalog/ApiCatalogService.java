@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,11 +68,18 @@ public class ApiCatalogService {
     /**
      * 요청 경로(context-path 를 뺀 "/v1/...")에 해당하는 정의를 찾는다.
      * "/v1/facilities/{totalId}" 처럼 경로 변수가 있는 정의도 매칭한다.
+     *
+     * <p><b>여럿이 맞으면 더 구체적인 것을 고른다.</b> 글자가 박힌 경로와 경로 변수가 겹칠 수
+     * 있기 때문이다 — {@code /v1/estate/{t}/complexes/search} 는
+     * {@code /v1/estate/{t}/complexes/{aptSeq}} 에도 맞는다. 적어 둔 순서대로 고르면
+     * 카탈로그에서 줄 위치만 바꿔도 조용히 다른 API 가 불린다(2026-12-08).
      */
     public Optional<ApiCatalog.ApiDefinition> findByPath(String requestPath) {
+        Comparator<ApiCatalog.ApiDefinition> mostSpecificFirst =
+                Comparator.comparing(ApiCatalog.ApiDefinition::path, pathMatcher.getPatternComparator(requestPath));
         return definitions.stream()
                 .filter(def -> pathMatcher.match(def.path(), requestPath))
-                .findFirst();
+                .min(mostSpecificFirst);
     }
 
     /** 매칭된 정의에서 경로 변수 값을 뽑는다. */

@@ -28,7 +28,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * 카탈로그에 정의된 엔드포인트만 mapservice-rest 로 중계한다.
+ * 카탈로그에 정의된 엔드포인트만 원천(지도·부동산)으로 중계한다.
  * 정의에 없는 경로·파라미터는 올려보내지 않으므로, 여기가 사실상 공개 범위의 경계다.
  */
 @Service
@@ -43,7 +43,8 @@ public class ApiProxyService {
     private final ApiKeyService keyService;
     private final ApiKeyProperties keyProperties;
     private final AuthClient authClient;
-    private final RestTemplate restTemplate;
+    private final RestTemplate loadBalanced;
+    private final RestTemplate direct;
     private final UpstreamConfig.UpstreamProperties properties;
 
     public ApiProxyService(ApiCatalogService catalogService,
@@ -58,10 +59,14 @@ public class ApiProxyService {
         this.keyProperties = keyProperties;
         this.authClient = authClient;
         // 서비스 이름(MAPSERVICE-REST)이면 로드밸런서를, 실제 주소면 그대로 부르는 쪽을 쓴다.
-        this.restTemplate = upstreamProperties.isServiceName() ? loadBalanced : direct;
+        // **원천이 둘 이상이라 호출할 때 고른다** — 하나는 서비스 이름이고 다른 하나는
+        // 실제 주소일 수 있어(로컬이 그렇다) 기동할 때 하나로 정해 둘 수 없다.
+        this.loadBalanced = loadBalanced;
+        this.direct = direct;
         this.properties = upstreamProperties;
-        log.info("원천 호출 대상: {} ({})", upstreamProperties.getBaseUrl(),
-                upstreamProperties.isServiceName() ? "Eureka 서비스 이름" : "실제 주소");
+        log.info("원천 호출 대상: 기본 {} ({}), 그 밖 {}", upstreamProperties.getBaseUrl(),
+                upstreamProperties.isServiceName() ? "Eureka 서비스 이름" : "실제 주소",
+                upstreamProperties.getServices());
     }
 
     public ResponseEntity<byte[]> relay(String requestPath, Map<String, String[]> rawQueryParams,
@@ -100,7 +105,7 @@ public class ApiProxyService {
         URI uri = buildUpstreamUri(definition, pathVariables, queryParams);
         long startedAt = System.currentTimeMillis();
         try {
-            ResponseEntity<byte[]> upstream = restTemplate.getForEntity(uri, byte[].class);
+            ResponseEntity<byte[]> upstream = restTemplateFor(uri).getForEntity(uri, byte[].class);
             recordUsage(owner, definition, upstream.getStatusCode().value(), startedAt);
             return buildResponse(definition, upstream);
         } catch (HttpStatusCodeException e) {
@@ -182,10 +187,17 @@ public class ApiProxyService {
         return values != null && values.length > 0 && StringUtils.hasText(values[0]);
     }
 
+    /** 주소가 Eureka 서비스 이름이면 로드밸런서가 붙은 쪽을 쓴다(실제 주소에는 쓸 수 없다). */
+    private RestTemplate restTemplateFor(URI uri) {
+        String host = uri.getHost() == null ? "" : uri.getHost();
+        return UpstreamConfig.UpstreamProperties.isServiceName(host) ? loadBalanced : direct;
+    }
+
     private URI buildUpstreamUri(ApiCatalog.ApiDefinition definition,
                                  Map<String, String> pathVariables,
                                  Map<String, String[]> queryParams) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(properties.getBaseUrl())
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromHttpUrl(properties.baseUrlFor(definition.upstreamServiceOrDefault()))
                 .path(definition.upstream());
 
         for (ApiCatalog.ApiParam param : definition.queryParams()) {

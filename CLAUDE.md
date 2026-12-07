@@ -9,10 +9,15 @@ sj-lab 저장소를 넘나드는 작업의 총괄 기준 저장소는 `C:\develo
 ## 이 서비스의 역할
 
 Eureka에 등록되는 Spring Boot 3.3.2 / Java 17 마이크로서비스(`sj-lab-openapi`, context-path `/open-api`)로,
-공개 API 카탈로그를 내려주고 요청을 검사해 `mapservice-rest`로 중계합니다. 게이트웨이 경로는 `/open-api/**`입니다.
+공개 API 카탈로그를 내려주고 요청을 검사해 원천 서비스로 중계합니다. 게이트웨이 경로는 `/open-api/**`입니다.
 
 **요청 흐름**: `ApiProxyController`(`/v1/**`) → `ApiProxyService`(카탈로그 조회 → 파라미터 검사 → 원천 호출)
-→ `RestTemplate` → `mapservice-rest`. 카탈로그는 `ApiCatalogService`가 기동 시 한 번 읽습니다.
+→ `RestTemplate` → 원천. 카탈로그는 `ApiCatalogService`가 기동 시 한 번 읽습니다.
+
+**원천은 둘입니다**(2026-12-08) — 지도·시설물은 `mapservice-rest`, 부동산 실거래는 `sj-lab-estate`.
+카탈로그 항목의 `upstreamService`(`map`/`estate`)가 어느 쪽인지 정하고, **적지 않으면 `map`** 입니다
+(옛 항목은 모두 지도였습니다). 주소는 `openapi.upstream.base-url`(지도)과
+`openapi.upstream.services.<이름>`(그 밖)에서 옵니다.
 
 ## 반드시 지킬 것
 
@@ -25,6 +30,29 @@ Eureka에 등록되는 Spring Boot 3.3.2 / Java 17 마이크로서비스(`sj-lab
   `bbox` 없는 호출이 전국 전체를 조립해 응답이 수십 MB 가 되고(실측 버스정류장 85MB·병원 61MB) 원천 호출이
   `read-timeout-ms: 20000` 을 넘깁니다. 외부에 열린 API라 호출자 한 명이 서비스를 흔들 수 있습니다.
   검증은 `ApiProxyService` 가 하며 없으면 `400 MISSING_PARAMETER` 입니다.
+- **원천을 늘릴 때 세 곳을 함께 볼 것**(2026-12-08).
+  ① `application.yml` 의 `openapi.upstream.services` 에 이름 → 주소,
+  ② 카탈로그 항목의 `upstreamService`,
+  ③ 테스트 `ApiCatalogServiceTests` 가 **원천 이름과 경로 접두어가 맞는지**(`estate` 면 `/estate/`) 검사합니다.
+  모르는 이름을 적으면 조용히 기본 원천으로 가 404 가 납니다 — 설정이 빠졌다고 서비스가 못 뜨는 것보다
+  낫다고 보고 그렇게 두었습니다.
+- **`RestTemplate` 을 기동할 때 하나로 정하지 말 것**(2026-12-08 바뀜). 원천이 둘이 되면서 한쪽은
+  Eureka 서비스 이름, 다른 쪽은 실제 주소일 수 있어(로컬이 그렇습니다) **호출할 때 주소를 보고**
+  고릅니다(`restTemplateFor`).
+- **경로가 겹치면 더 구체적인 쪽이 이깁니다**(2026-12-08). `/v1/estate/{propertyType}/complexes/search` 는
+  `.../complexes/{aptSeq}` 에도 맞습니다. 종전처럼 **적어 둔 순서대로** 고르면 카탈로그에서 줄 위치만
+  바꿔도 조용히 다른 API 가 불립니다 — `findByPath` 가 `AntPathMatcher` 의 비교기로 가장 구체적인 것을
+  고르게 두었으니 `findFirst` 로 되돌리지 말 것.
+- **부동산은 집계가 무거운 API 에 지역을 필수로 둡니다**(2026-12-08). 매매·전월세 월별 추세와 거래
+  목록은 `sggCd`, 지역 순위는 `sidoCd` 가 `required: true` 입니다. 없으면 990만 행을 모두 읽어
+  전국 집계가 수 초~수십 초이고(실측 전월세 28.7초) `read-timeout-ms: 20000` 을 넘깁니다.
+  **회원 기능(`/estate/member/**`)은 열지 않습니다** — 로그인이 필요한 개인 기록입니다.
+  지도용 경계·핀(`/estate/{type}/map/**`)도 열지 않았습니다(전국 시도 집계가 캐시에 없으면 28초).
+- **다른 묶음과 겹치는 것은 넣지 말 것**(2026-12-08 사용자 지적, 카탈로그 v1.4). 부동산의 시군구·
+  읍면동 목록은 **행정구역 묶음과 같은 값**이었습니다(강남구 읍면동 14개가 이름까지 전부 일치).
+  적재 현황(`/meta`)도 거래 자료가 아니라 **언제 수집이 돌았는지 같은 운영 정보**라 함께 내렸습니다.
+  같은 것이 두 군데 있으면 **어느 쪽이 맞는지 고르는 일**이 쓰는 사람 몫이 됩니다 — 지역 코드·이름은
+  `/v1/admin-area/**` 하나로 받고, 부동산 묶음에는 거래 자료만 둡니다.
 - **조회(GET)만 엽니다.** 내업 기록 쓰기·사진 업로드·첨부 중계(`/map/qfield/.../media`)는 카탈로그에 넣지 말 것
   (쓰기 API이거나 외부 계정이 필요합니다). 테스트 `ApiCatalogServiceTests`가 `method: GET`과 경로 접두어를 검사합니다.
 - **DB를 직접 읽지 말 것.** 같은 SQL이 두 저장소에 생기면 `mapservice-rest`의 뷰·쿼리가 바뀔 때 한쪽만 고쳐져

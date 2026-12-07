@@ -30,9 +30,16 @@ public record ApiCatalog(
             String method,
             String path,
             String upstream,
+            /** 어느 원천이 가진 기능인지(`map`·`estate`). 적지 않으면 `map`. */
+            String upstreamService,
             String summary,
             String responseType,
             List<ApiParam> params) {
+
+        /** 원천 이름. 비어 있으면 지도(`map`)다 — 옛 항목은 모두 지도였다. */
+        public String upstreamServiceOrDefault() {
+            return upstreamService == null || upstreamService.isBlank() ? "map" : upstreamService;
+        }
 
         /** 쿼리 파라미터만(경로 변수 제외) */
         public List<ApiParam> queryParams() {

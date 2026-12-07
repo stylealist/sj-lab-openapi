@@ -39,6 +39,10 @@ openapi:
     # Eureka 서비스 이름으로 부르며, 로컬에서 게이트웨이를 통해 부르고 싶으면
     # OPENAPI_UPSTREAM_BASE_URL=http://localhost:8100 처럼 덮어쓴다.
     base-url: ${OPENAPI_UPSTREAM_BASE_URL:http://MAPSERVICE-REST}
+    # 원천이 하나가 아니다 — 부동산 실거래는 sj-lab-estate 가 가지고 있다(2026-12-08).
+    # 카탈로그 항목의 upstreamService 가 어느 쪽인지 정한다(적지 않으면 지도).
+    services:
+      estate: ${OPENAPI_UPSTREAM_ESTATE_BASE_URL:http://SJ-LAB-ESTATE}
     connect-timeout-ms: 3000
     read-timeout-ms: 20000
 
