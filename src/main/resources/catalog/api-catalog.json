@@ -1,6 +1,6 @@
 {
-  "version": "1.4",
-  "updatedAt": "2026-12-08",
+  "version": "1.2",
+  "updatedAt": "2026-12-09",
   "notice": "읽기 전용 공개 API입니다. 호출하려면 API 키가 필요합니다 — 로그인해 키를 발급받은 뒤 X-API-Key 헤더(또는 apiKey 쿼리)로 보내세요. 키 없이 부르면 401입니다. 데이터 출처는 공공데이터포털·ITS·생활안전지도·국토교통부 실거래가와 sj-lab 현장조사 데이터입니다.",
   "groups": [
     {
@@ -816,6 +816,34 @@
               "required": false,
               "description": "가져올 개수(기본 50, 최대 500).",
               "example": "50"
+            }
+          ]
+        },
+        {
+          "id": "estate-complex-nearby",
+          "title": "단지 주변 환경",
+          "method": "GET",
+          "path": "/v1/estate/{propertyType}/complexes/{aptSeq}/nearby",
+          "upstream": "/estate/{propertyType}/complexes/{aptSeq}/nearby",
+          "upstreamService": "estate",
+          "summary": "한 단지에서 가장 가까운 학교(초·중·고) · 버스정류장 · 편의점 · 약국 · 병원 · 관공서의 이름과 직선거리입니다. 반경 500m 안의 개수도 함께 옵니다.",
+          "responseType": "application/json",
+          "params": [
+            {
+              "name": "propertyType",
+              "type": "string",
+              "required": true,
+              "in": "path",
+              "description": "매물 종류. 지금은 apt(아파트)만 열려 있고 offi·villa 는 503 과 함께 이유를 돌려줍니다.",
+              "example": "apt"
+            },
+            {
+              "name": "aptSeq",
+              "type": "string",
+              "required": true,
+              "in": "path",
+              "description": "단지 키. 시군구 코드 5자리 + \"-\" + 일련번호 형태입니다(단지 찾기 응답의 apt_seq).",
+              "example": "11680-218"
             }
           ]
         }
