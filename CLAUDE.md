@@ -112,5 +112,16 @@ java -jar target/sj-lab-openapi.jar --spring.profiles.active=local --server.port
   "모르는 파라미터"로 400이 나거나 원천 로그에 키가 남습니다.
 - 로그인 확인은 `sj-lab-authserver`의 `/auth/me`에 위임합니다(JWT 시크릿을 서비스마다 복사하지 않기 위해).
   토큰 검증 로직을 이 저장소에 복제하지 마세요.
+- **관리자가 계정마다 하루 한도를 바꾸거나 호출을 멈출 수 있습니다**(2026-12-22, 관리자 페이지 "API 사용량" 의 "관리").
+  정책은 `api.openapi_account_policy`(계정당 한 줄: `daily_quota` · `suspended_yn` · `suspend_reason`)에 있고
+  **쓰는 쪽은 `sj-lab-admin`, 읽는 쪽이 이 서비스**입니다. 표 생성 `sj-lab/db/api/openapi_account_policy.sql`.
+  - **키가 아니라 계정에 둡니다.** 키는 폐기하면 `GET /open-api/keys` 가 새로 만들어 주므로, 키에 걸어 둔 정지는
+    폐기 한 번으로 풀립니다. 그래서 `api.openapi_api_key.daily_quota` 를 고치지 않고 따로 둡니다.
+  - 호출마다 `ApiKeyService.applyPolicy` 가 읽습니다(캐시 없음 — 저장하면 바로 걸립니다). 정지면 **403 `API_KEY_SUSPENDED`** 와
+    사유를 돌려주고, 한도가 적혀 있으면 키의 한도 대신 그 값으로 429 를 정합니다. 키 화면(`GET /open-api/keys`)도
+    정책 한도를 보여 주고, 정지된 계정에는 **새 키를 만들지 않고** `suspended:true` · `suspendReason` 을 붙입니다.
+    폐기 후 새로 받기(`POST`)도 막습니다.
+  - **표가 없거나 읽다 실패하면 정책이 없는 것으로 봅니다**(fail-open). 정책 표 하나 때문에 공개 API 전체가 멈추면 안 됩니다.
+    표 유무는 다른 표와 같이 60초마다 다시 봅니다.
 - 키 발급 POST 는 본문을 문자열로 받아 직접 JSON 을 읽습니다 — `Map` 으로 받으면 `Content-Type` 이 없을 때
   415 가 나가 진짜 원인(401)이 가려집니다(2026-09-29 실제 발생).

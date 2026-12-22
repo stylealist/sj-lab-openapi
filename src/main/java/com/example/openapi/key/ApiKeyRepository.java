@@ -30,16 +30,78 @@ public class ApiKeyRepository {
     /** 스키마는 설정값이라 SQL 에 끼워 넣지만, 형식 검증은 ApiKeyProperties 가 한다. */
     private final String keyTable;
     private final String usageTable;
+    /** 계정별 정지 · 하루 한도(2026-12-22, sj-lab-admin 이 쓴다). 없어도 서비스는 예전처럼 돈다. */
+    private final String policyTable;
 
     private Boolean tablesExist;
     private long lastCheckedAt;
     private Boolean plainColumnExists;
     private long plainCheckedAt;
+    private volatile Boolean policyTableExists;
+    private volatile long policyCheckedAt;
 
     public ApiKeyRepository(ObjectProvider<JdbcTemplate> jdbcTemplateProvider, ApiKeyProperties properties) {
         this.jdbcTemplateProvider = jdbcTemplateProvider;
         this.keyTable = properties.getSchema() + ".openapi_api_key";
         this.usageTable = properties.getSchema() + ".openapi_api_usage";
+        this.policyTable = properties.getSchema() + ".openapi_account_policy";
+    }
+
+    /**
+     * 계정별 정책 표가 있는지(2026-12-22). 관리자 페이지가 계정을 정지하거나 하루 한도를 바꾸면 이 표에 적힌다.
+     * 표가 없으면(스크립트 sj-lab/db/api/openapi_account_policy.sql 실행 전) 예전처럼 키 표의 한도만 본다.
+     * 있다고 확인되면 다시 보지 않고, 없을 때만 60초마다 다시 본다.
+     */
+    public boolean hasPolicyTable() {
+        JdbcTemplate jdbc = jdbcTemplateProvider.getIfAvailable();
+        if (jdbc == null) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        Boolean cached = policyTableExists;
+        if (cached != null && (cached || now - policyCheckedAt < RECHECK_INTERVAL_MS)) {
+            return cached;
+        }
+        boolean exists;
+        try {
+            Boolean ok = jdbc.queryForObject("select to_regclass(?) is not null", Boolean.class, policyTable);
+            exists = Boolean.TRUE.equals(ok);
+        } catch (DataAccessException e) {
+            exists = false;
+        }
+        if (cached == null || cached != exists) {
+            log.info("계정 정책 표({}) 확인: {}", policyTable,
+                    exists ? "있음 — 정지 · 하루 한도를 따른다" : "없음 — 키 표의 한도만 본다");
+        }
+        policyTableExists = exists;
+        policyCheckedAt = now;
+        return exists;
+    }
+
+    /**
+     * 그 계정의 정책. 표가 없거나 읽기에 실패하면 빈 값이다 — 정책을 못 읽었다고 모든 호출을 막지는 않는다
+     * (기본 한도는 키 표에 그대로 있다).
+     */
+    public Optional<AccountPolicy> findPolicy(String username) {
+        if (username == null || !hasPolicyTable()) {
+            return Optional.empty();
+        }
+        try {
+            List<AccountPolicy> found = jdbc().query(
+                    "select daily_quota, suspended_yn, suspend_reason from " + policyTable + " where owner_username = ?",
+                    (rs, rowNum) -> {
+                        int quota = rs.getInt("daily_quota");
+                        Integer dailyQuota = rs.wasNull() ? null : quota;
+                        return new AccountPolicy(dailyQuota, "y".equals(rs.getString("suspended_yn")),
+                                rs.getString("suspend_reason"));
+                    },
+                    username);
+            return found.isEmpty() ? Optional.empty() : Optional.of(found.get(0));
+        } catch (DataAccessException e) {
+            log.warn("계정 정책 읽기 실패: {}", e.getClass().getSimpleName());
+            policyTableExists = null; // 표가 지워졌거나 권한이 빠졌을 수 있다 — 다음에 다시 본다
+            return Optional.empty();
+        }
     }
 
     /** 키 기능을 쓸 수 있는 상태인지(연결이 있고 표도 있는지) */
@@ -221,5 +283,9 @@ public class ApiKeyRepository {
 
     /** 호출 검사에 필요한 최소 정보 */
     public record ApiKeyOwner(long keyId, String ownerUsername, int dailyQuota, int todayCount) {
+    }
+
+    /** 계정별 정책. dailyQuota 가 null 이면 키 표의 값을 쓴다. */
+    public record AccountPolicy(Integer dailyQuota, boolean suspended, String reason) {
     }
 }

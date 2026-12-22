@@ -74,6 +74,11 @@ public class ApiKeyController {
         if (Boolean.TRUE.equals(assigned.get("created"))) {
             body.put("issued", assigned.get("issued"));
         }
+        if (Boolean.TRUE.equals(assigned.get("suspended"))) {
+            // 관리자가 이 계정을 멈췄다(2026-12-22). 화면이 사유를 보여 주고, 새 키는 만들지 않는다.
+            body.put("suspended", true);
+            body.put("suspendReason", assigned.get("suspendReason"));
+        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, NO_STORE)
                 .body(body);

@@ -73,6 +73,7 @@ sj-lab 플랫폼이 모아 둔 지도·시설물 데이터를 **외부에서 쓸
 - 호출할 때는 헤더 `X-API-Key: <키>`를 권합니다(헤더를 못 넣는 곳에서는 `?apiKey=` 도 됩니다).
   `apiKey` 쿼리는 원천으로 전달되지 않습니다.
 - 한 사람당 키 5개, 기본 하루 1,000회. 한도를 넘으면 `429 QUOTA_EXCEEDED`, 폐기·오타 키는 `401 INVALID_API_KEY`.
+- 관리자는 계정마다 하루 한도를 바꾸거나 호출을 멈출 수 있습니다(2026-12-22, 관리자 페이지에서). 멈춘 계정은 `403 API_KEY_SUSPENDED` 와 사유를 받고, 키를 버리고 새로 받아도 풀리지 않습니다. 정책 표(`sj-lab/db/api/openapi_account_policy.sql`)가 없으면 이 기능만 꺼지고 나머지는 그대로입니다.
 
 **표가 없거나 기능이 꺼져 있으면 키 API 만 503(`NOT_CONFIGURED`)이고, 공개 API 조회는 그대로 됩니다.**
 표는 `api` 스키마(`api.openapi_api_key`, `api.openapi_api_usage`)에 두며, `sj-lab/db/api/openapi_api_key.sql`·`sj-lab/db/api/openapi_api_usage.sql`로 만듭니다. **DDL 실행은 DB 담당자가** 합니다.

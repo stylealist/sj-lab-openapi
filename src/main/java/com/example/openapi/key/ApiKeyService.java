@@ -52,9 +52,51 @@ public class ApiKeyService {
         }
     }
 
+    /**
+     * 관리자가 정한 계정 정책을 따른다(2026-12-22, 관리자 페이지 "API 사용량" 탭).
+     * 정지된 계정은 403 이고, 하루 한도는 정책 값이 키 표의 값보다 먼저다.
+     * 정책은 계정에 붙어 있어서 키를 폐기하고 새로 받아도 그대로 따라간다.
+     */
+    ApiKeyRepository.ApiKeyOwner applyPolicy(ApiKeyRepository.ApiKeyOwner owner) {
+        Optional<ApiKeyRepository.AccountPolicy> policy = repository.findPolicy(owner.ownerUsername());
+        if (policy.isEmpty()) {
+            return owner;
+        }
+        if (policy.get().suspended()) {
+            throw suspended(policy.get());
+        }
+        Integer quota = policy.get().dailyQuota();
+        return quota == null ? owner
+                : new ApiKeyRepository.ApiKeyOwner(owner.keyId(), owner.ownerUsername(), quota, owner.todayCount());
+    }
+
+    private static ApiProxyException suspended(ApiKeyRepository.AccountPolicy policy) {
+        String reason = policy.reason();
+        return new ApiProxyException(HttpStatus.FORBIDDEN, "API_KEY_SUSPENDED",
+                "관리자가 이 계정의 OpenAPI 사용을 멈췄습니다."
+                        + (StringUtils.hasText(reason) ? " 사유: " + reason.trim() : "")
+                        + " 문의는 sj-lab 저장소 · 문의 화면을 이용해 주세요.");
+    }
+
+    /** 키 목록에 실제로 걸리는 하루 한도를 보여 준다(정책이 있으면 그 값). */
+    private List<ApiKeyRecord> withPolicyQuota(List<ApiKeyRecord> records, Optional<ApiKeyRepository.AccountPolicy> policy) {
+        if (policy.isEmpty() || policy.get().dailyQuota() == null) {
+            return records;
+        }
+        int quota = policy.get().dailyQuota();
+        return records.stream()
+                .map(r -> new ApiKeyRecord(r.keyId(), r.keyPrefix(), r.apiKey(), r.label(), quota,
+                        r.todayCount(), r.regDate(), r.lastUsedAt()))
+                .toList();
+    }
+
     /** 발급. 키 원문은 이 응답에만 담기고 DB 에는 해시만 남으므로, 다시 볼 수 없다. */
     public Map<String, Object> issue(String username, String label) {
         requireReady();
+        Optional<ApiKeyRepository.AccountPolicy> policy = repository.findPolicy(username);
+        if (policy.isPresent() && policy.get().suspended()) {
+            throw suspended(policy.get()); // 폐기 후 새로 받는 것으로 정지를 피하지 못하게
+        }
         if (repository.findByOwner(username).size() >= MAX_KEYS_PER_USER) {
             throw new ApiProxyException(HttpStatus.CONFLICT, "TOO_MANY_KEYS",
                     "키는 계정당 1개입니다. 이미 있는 키를 폐기한 뒤 새로 발급하세요.");
@@ -76,18 +118,20 @@ public class ApiKeyService {
                 properties.getDailyQuota());
         log.info("API 키 발급: 계정={} keyId={}", username, keyId);
 
+        int quota = policy.isPresent() && policy.get().dailyQuota() != null
+                ? policy.get().dailyQuota() : properties.getDailyQuota();
         return Map.of(
                 "keyId", keyId,
                 "apiKey", secret,
                 "keyPrefix", prefix,
                 "label", safeLabel,
-                "dailyQuota", properties.getDailyQuota(),
+                "dailyQuota", quota,
                 "notice", "이 키를 헤더(X-API-Key)에 넣어 부르세요.");
     }
 
     public List<ApiKeyRecord> list(String username) {
         requireReady();
-        return repository.findByOwner(username);
+        return withPolicyQuota(repository.findByOwner(username), repository.findPolicy(username));
     }
 
     /**
@@ -100,13 +144,24 @@ public class ApiKeyService {
      */
     public Map<String, Object> ensureKey(String username) {
         requireReady();
-        List<ApiKeyRecord> existing = repository.findByOwner(username);
+        Optional<ApiKeyRepository.AccountPolicy> policy = repository.findPolicy(username);
+        List<ApiKeyRecord> existing = withPolicyQuota(repository.findByOwner(username), policy);
+        if (policy.isPresent() && policy.get().suspended()) {
+            // 정지된 계정은 새 키를 만들지 않고, 화면이 사유를 보여 줄 수 있게 알린다(2026-12-22).
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("items", existing);
+            result.put("created", false);
+            result.put("suspended", true);
+            result.put("suspendReason", policy.get().reason());
+            return result;
+        }
         if (!existing.isEmpty()) {
             return Map.of("items", existing, "created", false);
         }
         Map<String, Object> created = issue(username, "내 키");
         log.info("API 키 자동 배정: 계정={}", username);
-        return Map.of("items", repository.findByOwner(username), "created", true, "issued", created);
+        return Map.of("items", withPolicyQuota(repository.findByOwner(username), policy), "created", true,
+                "issued", created);
     }
 
     /**
@@ -127,6 +182,7 @@ public class ApiKeyService {
                             new ApiProxyException(HttpStatus.INTERNAL_SERVER_ERROR, "KEY_ASSIGN_FAILED",
                                     "키를 배정하지 못했습니다."));
                 });
+        owner = applyPolicy(owner);
 
         if (owner.todayCount() >= owner.dailyQuota()) {
             throw new ApiProxyException(HttpStatus.TOO_MANY_REQUESTS, "QUOTA_EXCEEDED",
@@ -158,6 +214,7 @@ public class ApiKeyService {
         ApiKeyRepository.ApiKeyOwner owner = repository.findActiveByHash(hash(presentedKey.trim()))
                 .orElseThrow(() -> new ApiProxyException(HttpStatus.UNAUTHORIZED, "INVALID_API_KEY",
                         "쓸 수 없는 키입니다. 폐기됐거나 잘못 입력한 키가 아닌지 확인해 주세요."));
+        owner = applyPolicy(owner);
 
         if (owner.todayCount() >= owner.dailyQuota()) {
             throw new ApiProxyException(HttpStatus.TOO_MANY_REQUESTS, "QUOTA_EXCEEDED",
