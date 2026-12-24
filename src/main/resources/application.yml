@@ -43,6 +43,8 @@ openapi:
     # 카탈로그 항목의 upstreamService 가 어느 쪽인지 정한다(적지 않으면 지도).
     services:
       estate: ${OPENAPI_UPSTREAM_ESTATE_BASE_URL:http://SJ-LAB-ESTATE}
+      # 비슷한 단지(AI 분석, 2026-12-24). 이름이 경로 접두어와 같아야 한다(/fast-api-ai/...) — 시험이 확인한다.
+      fast-api-ai: ${OPENAPI_UPSTREAM_AI_BASE_URL:http://FAST-API-AI}
     connect-timeout-ms: 3000
     read-timeout-ms: 20000
 

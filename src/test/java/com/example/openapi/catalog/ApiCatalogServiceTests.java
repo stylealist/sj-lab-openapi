@@ -35,16 +35,32 @@ class ApiCatalogServiceTests {
         Set<String> ids = new HashSet<>();
         for (ApiCatalog.ApiDefinition def : service.definitions()) {
             assertTrue(def.path().startsWith("/v1/"), "공개 경로는 /v1/ 로 시작해야 한다: " + def.path());
-            // 원천은 지도(mapservice-rest)와 부동산(sj-lab-estate) 둘이다(2026-12-08).
+            // 원천은 지도(mapservice-rest) · 부동산(sj-lab-estate) · AI(fast-api-ai, 2026-12-24) 셋이다.
             // 원천 이름과 경로 접두어가 어긋나면 엉뚱한 서비스를 부르므로 함께 본다.
             String service = def.upstreamServiceOrDefault();
-            assertTrue(service.equals("map") || service.equals("estate"),
+            assertTrue(service.equals("map") || service.equals("estate") || service.equals("fast-api-ai"),
                     "모르는 원천 이름이다: " + service + " (" + def.id() + ")");
             assertTrue(def.upstream().startsWith("/" + service + "/"),
                     "원천 경로는 /" + service + "/ 로 시작해야 한다: " + def.upstream());
             assertEquals("GET", def.method(), "지금은 조회만 연다: " + def.id());
             assertTrue(paths.add(def.path()), "경로가 중복됐다: " + def.path());
             assertTrue(ids.add(def.id()), "id 가 중복됐다: " + def.id());
+        }
+    }
+
+    @Test
+    void 원천_이름마다_주소가_설정돼_있다() throws Exception {
+        // 설정에 이름이 빠지면 조용히 지도 서버로 가 404 가 난다(UpstreamProperties.baseUrlFor). 미리 막는다.
+        String yml = new String(
+                getClass().getResourceAsStream("/application.yml").readAllBytes(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        for (ApiCatalog.ApiDefinition def : service.definitions()) {
+            String name = def.upstreamServiceOrDefault();
+            if (name.equals("map")) {
+                continue;
+            }
+            assertTrue(yml.contains("\n      " + name + ": "),
+                    "application.yml 의 openapi.upstream.services 에 " + name + " 주소가 없다 (" + def.id() + ")");
         }
     }
 

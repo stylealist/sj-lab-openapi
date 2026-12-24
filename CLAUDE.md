@@ -14,14 +14,18 @@ Eureka에 등록되는 Spring Boot 3.3.2 / Java 17 마이크로서비스(`sj-lab
 **요청 흐름**: `ApiProxyController`(`/v1/**`) → `ApiProxyService`(카탈로그 조회 → 파라미터 검사 → 원천 호출)
 → `RestTemplate` → 원천. 카탈로그는 `ApiCatalogService`가 기동 시 한 번 읽습니다.
 
-**원천은 둘입니다**(2026-12-08) — 지도·시설물은 `mapservice-rest`, 부동산 실거래는 `sj-lab-estate`.
-카탈로그 항목의 `upstreamService`(`map`/`estate`)가 어느 쪽인지 정하고, **적지 않으면 `map`** 입니다
-(옛 항목은 모두 지도였습니다). 주소는 `openapi.upstream.base-url`(지도)과
-`openapi.upstream.services.<이름>`(그 밖)에서 옵니다.
+**원천은 셋입니다**(2026-12-08 둘, 2026-12-24 셋) — 지도·시설물은 `mapservice-rest`, 부동산 실거래는 `sj-lab-estate`,
+비슷한 단지(AI)는 `fast-api-ai`. 카탈로그 항목의 `upstreamService`(`map`/`estate`/`fast-api-ai`)가 어느 쪽인지 정하고,
+**적지 않으면 `map`** 입니다(옛 항목은 모두 지도였습니다). 주소는 `openapi.upstream.base-url`(지도)과
+`openapi.upstream.services.<이름>`(그 밖)에서 옵니다. 카탈로그는 v1.4 · 31개입니다(2026-12-24).
 
 ## 반드시 지킬 것
 
 - **백엔드(`mapservice-rest`)에 새 조회 기능이 생기면 같은 작업에서 여기에도 함께 열 것** — 판단 기준(GET·무인증·응답 크기·민감도)과 절차·확인 방법은 `sj-lab/docs/openapi-expose-checklist.md`. 새 `map.*` 주변시설 레이어는 `sj-lab/docs/layer-add-checklist.md` 체크리스트를 따르고 작업 후 `python C:\developer\workspace\sj-lab\scripts\check-layer-sync.py`로 누락을 확인한다. 애매하면 열지 말고 사용자에게 먼저 물어볼 것.
+- **임장 노트(`sj-lab-estate`)와 AI(`fast-api-ai`)에 새 조회 기능이 생겨도 같다**(2026-12-24 사용자 지정). 열지 않기로 했으면 `sj-lab/scripts/check-feature-sync.py` 의 `PUBLIC_API_EXCLUDED` 에 까닭을 적는다. 그 검사가 원천 세 곳의 GET 주소마다 "카탈로그에 열림" 또는 "까닭이 적힌 제외" 인지 보고, 카탈로그의 `upstream` 이 원천 코드에 없으면(경로를 바꾸고 이쪽만 남은 것) 실패로 잡는다. 규칙과 제외 목록은 `sj-lab/docs/feature-sync-checklist.md`.
+  - **2026-12-24 에 연 것**: 단지 영역(`/v1/estate/{propertyType}/complexes/{aptSeq}/boundary`, GeoJSON Feature, 없으면 `available:false`)과 비슷한 단지(`/v1/similar/{propertyType}/{seq}`, 새 묶음 `ai`). 비슷한 단지는 색인을 만드는 2분 동안 200 + `ready:false` 이고, 빌라는 연립다세대(`-R`)만 된다.
+  - **같은 날 고친 것**: 부동산 12개 항목의 `propertyType` 설명이 "아파트만 열려 있고 오피스텔 · 빌라는 503" 으로 남아 있었다. 셋 다 열린 지 오래라 설명을 바꿨다. **매물 종류가 늘면 그 설명도 함께 고칠 것.**
+  - **열지 않은 것**: 시설물 보고서 PDF 와 내업 기록 조회는 담당자 이름 · 전화가 들어 있어 열지 않는다. 색인 상태(`/similar/status`)는 운영 정보라 관리자 수집 현황에만 있다.
 - **공개 범위는 `src/main/resources/catalog/api-catalog.json` 한 파일이 정합니다.** 화면(활용 페이지)이 그리는
   문서와 중계 허용 목록이 같은 파일이라, 새 API를 열 때는 이 파일에만 항목을 추가하면 되고 컨트롤러를 늘리지 않습니다.
   거꾸로 **여기에 없는 경로·파라미터는 원천으로 올라가지 않습니다** — 이게 공개 범위의 경계이므로 검사를 우회하는
