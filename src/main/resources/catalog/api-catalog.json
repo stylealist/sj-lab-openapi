@@ -1,12 +1,12 @@
 {
-  "version": "1.2",
-  "updatedAt": "2026-12-09",
+  "version": "1.3",
+  "updatedAt": "2026-12-24",
   "notice": "읽기 전용 공개 API입니다. 호출하려면 API 키가 필요합니다 — 로그인해 키를 발급받은 뒤 X-API-Key 헤더(또는 apiKey 쿼리)로 보내세요. 키 없이 부르면 401입니다. 데이터 출처는 공공데이터포털·ITS·생활안전지도·국토교통부 실거래가와 sj-lab 현장조사 데이터입니다.",
   "groups": [
     {
       "id": "public-data",
       "title": "공공데이터 레이어",
-      "description": "수집 배치가 매일 모아 둔 생활 시설 정보를 GeoJSON으로 내려줍니다. 여섯 API 모두 bbox(화면 범위)가 필수입니다 — 전국을 통째로 내려주지 않습니다.",
+      "description": "수집 배치가 매일 모아 둔 생활 시설 정보를 GeoJSON으로 내려줍니다. 모든 API는 bbox(화면 범위)가 필수입니다 — 전국을 통째로 내려주지 않습니다.",
       "apis": [
         {
           "id": "convenience-store",
@@ -147,6 +147,131 @@
               "type": "string",
               "required": true,
               "description": "화면 범위(EPSG:3857) minX,minY,maxX,maxY. 필수입니다 — 없으면 전국 전체를 조립해 응답이 수십 MB 가 되고 원천 호출이 시간을 넘깁니다.",
+              "example": "14120000,4500000,14160000,4530000"
+            },
+            {
+              "name": "limit",
+              "type": "integer",
+              "required": false,
+              "description": "최대 건수(기본 3000, 최대 20000). 넘으면 bbox 를 격자로 나눠 화면 전체에 고르게 퍼진 표본을 내려줍니다.",
+              "example": "500"
+            }
+          ]
+        },
+        {
+          "id": "school",
+          "title": "초·중·고 학교",
+          "method": "GET",
+          "path": "/v1/school",
+          "upstream": "/map/school-info",
+          "summary": "전국 초·중·고 학교(폐교 제외) 위치와 학교급·설립형태를 GeoJSON 으로 내려줍니다.",
+          "responseType": "application/json",
+          "params": [
+            {
+              "name": "bbox",
+              "type": "string",
+              "required": true,
+              "description": "화면 범위(EPSG:3857) minX,minY,maxX,maxY. 필수입니다 — 없으면 전국 전체를 조립해 응답이 커지고 원천 호출이 시간을 넘깁니다.",
+              "example": "14120000,4500000,14160000,4530000"
+            },
+            {
+              "name": "limit",
+              "type": "integer",
+              "required": false,
+              "description": "최대 건수(기본 3000, 최대 20000). 넘으면 bbox 를 격자로 나눠 화면 전체에 고르게 퍼진 표본을 내려줍니다.",
+              "example": "500"
+            }
+          ]
+        },
+        {
+          "id": "park",
+          "title": "도시공원",
+          "method": "GET",
+          "path": "/v1/park",
+          "upstream": "/map/park-info",
+          "summary": "전국 도시공원 위치와 구분·면적·보유시설 정보를 GeoJSON 으로 내려줍니다.",
+          "responseType": "application/json",
+          "params": [
+            {
+              "name": "bbox",
+              "type": "string",
+              "required": true,
+              "description": "화면 범위(EPSG:3857) minX,minY,maxX,maxY. 필수입니다 — 없으면 전국 전체를 조립해 응답이 커지고 원천 호출이 시간을 넘깁니다.",
+              "example": "14120000,4500000,14160000,4530000"
+            },
+            {
+              "name": "limit",
+              "type": "integer",
+              "required": false,
+              "description": "최대 건수(기본 3000, 최대 20000). 넘으면 bbox 를 격자로 나눠 화면 전체에 고르게 퍼진 표본을 내려줍니다.",
+              "example": "500"
+            }
+          ]
+        },
+        {
+          "id": "library",
+          "title": "도서관",
+          "method": "GET",
+          "path": "/v1/library",
+          "upstream": "/map/library-info",
+          "summary": "전국 도서관 위치와 구분·좌석수·장서수·운영시간 정보를 GeoJSON 으로 내려줍니다.",
+          "responseType": "application/json",
+          "params": [
+            {
+              "name": "bbox",
+              "type": "string",
+              "required": true,
+              "description": "화면 범위(EPSG:3857) minX,minY,maxX,maxY. 필수입니다 — 없으면 전국 전체를 조립해 응답이 커지고 원천 호출이 시간을 넘깁니다.",
+              "example": "14120000,4500000,14160000,4530000"
+            },
+            {
+              "name": "limit",
+              "type": "integer",
+              "required": false,
+              "description": "최대 건수(기본 3000, 최대 20000). 넘으면 bbox 를 격자로 나눠 화면 전체에 고르게 퍼진 표본을 내려줍니다.",
+              "example": "500"
+            }
+          ]
+        },
+        {
+          "id": "market",
+          "title": "전통시장",
+          "method": "GET",
+          "path": "/v1/market",
+          "upstream": "/map/market-info",
+          "summary": "전국 전통시장 위치와 유형·개설주기·점포수·주차장 정보를 GeoJSON 으로 내려줍니다.",
+          "responseType": "application/json",
+          "params": [
+            {
+              "name": "bbox",
+              "type": "string",
+              "required": true,
+              "description": "화면 범위(EPSG:3857) minX,minY,maxX,maxY. 필수입니다 — 없으면 전국 전체를 조립해 응답이 커지고 원천 호출이 시간을 넘깁니다.",
+              "example": "14120000,4500000,14160000,4530000"
+            },
+            {
+              "name": "limit",
+              "type": "integer",
+              "required": false,
+              "description": "최대 건수(기본 3000, 최대 20000). 넘으면 bbox 를 격자로 나눠 화면 전체에 고르게 퍼진 표본을 내려줍니다.",
+              "example": "500"
+            }
+          ]
+        },
+        {
+          "id": "mart",
+          "title": "대형마트·백화점",
+          "method": "GET",
+          "path": "/v1/mart",
+          "upstream": "/map/mart-info",
+          "summary": "전국 영업 중인 대규모·준대규모점포(대형마트·백화점·복합쇼핑몰·SSM) 위치와 업태·면적 정보를 GeoJSON 으로 내려줍니다.",
+          "responseType": "application/json",
+          "params": [
+            {
+              "name": "bbox",
+              "type": "string",
+              "required": true,
+              "description": "화면 범위(EPSG:3857) minX,minY,maxX,maxY. 필수입니다 — 없으면 전국 전체를 조립해 응답이 커지고 원천 호출이 시간을 넘깁니다.",
               "example": "14120000,4500000,14160000,4530000"
             },
             {
@@ -826,7 +951,7 @@
           "path": "/v1/estate/{propertyType}/complexes/{aptSeq}/nearby",
           "upstream": "/estate/{propertyType}/complexes/{aptSeq}/nearby",
           "upstreamService": "estate",
-          "summary": "한 단지에서 가장 가까운 학교(초·중·고) · 버스정류장 · 편의점 · 약국 · 병원 · 관공서의 이름과 직선거리입니다. 반경 500m 안의 개수도 함께 옵니다.",
+          "summary": "한 단지에서 가장 가까운 학교(초·중·고) · 도서관 · 공원 · 버스정류장 · 편의점 · 전통시장 · 대형마트·백화점 · 약국 · 병원 · 관공서의 이름과 직선거리입니다. 반경 500m 안의 개수도 함께 옵니다.",
           "responseType": "application/json",
           "params": [
             {
