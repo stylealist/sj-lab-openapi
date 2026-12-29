@@ -706,7 +706,7 @@
           "path": "/v1/estate/{propertyType}/complexes/{aptSeq}",
           "upstream": "/estate/{propertyType}/complexes/{aptSeq}",
           "upstreamService": "estate",
-          "summary": "단지 기본 정보와 평형별 요약입니다. 매매 거래가 없는 단지는 전월세로 만들고 trade_available 이 false 로 옵니다. 아파트는 공동주택관리정보(K-apt)의 세대수 · 동수 · 주차 · 난방 · 시공사가 kapt 로 함께 옵니다(수집 전이거나 맞춘 단지가 없으면 null, kapt_ready 로 준비 여부를 알립니다).",
+          "summary": "단지 기본 정보와 평형별 요약입니다. 매매 거래가 없는 단지는 전월세로 만들고 trade_available 이 false 로 옵니다.",
           "responseType": "application/json",
           "params": [
             {
